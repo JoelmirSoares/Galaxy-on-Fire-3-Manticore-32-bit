@@ -20,14 +20,50 @@ Créditos das imagens: Pocket Gamer e Galaxy on Fire Wiki — ver [Fontes](#font
 
 ## O que já funciona
 
-- **Jogo base offline** — o jogo abre, joga e completa missões no telefone sem servidor.
+### Jogo base e estabilidade
+
+- **Reconstrução nativa em 32-bit** — o jogo corre direto no telefone, sem a ponte de tradução 32→64 bits, e **100% offline**: abre, joga e completa missões sem servidor.
+- **Base de arranque preservada** — a correção que faz o motor de áudio arrancar junto com o jogo está presente em todas as versões desde o início do projeto e nunca se perde de uma versão para a seguinte.
+- **Desempenho** — o jogo corre a 59–61 FPS. O loop em pausa já não consome um núcleo inteiro, a interface já não recalcula a cada frame o que não mudou e os buffers de áudio foram alargados para o som não estalar com muitos sons ao mesmo tempo.
+- **Resolução corrigida** — acabou a faixa espelhada na borda do ecrã.
+- **Ícones do hangar de volta** — os ícones que faltavam no hangar voltaram a aparecer.
+- **Sessões longas sem congelar** — a fuga de cercas de sincronização da GPU, que fazia o jogo congelar ao fim de cerca de 10 minutos, está corrigida: uma sessão de 21,7 minutos correu sem congelar. A varredura que limpa essas cercas também já não fecha ficheiros que estão em uso, por isso não provoca fechos do jogo.
+- **Missões terminam com pagamento** — o fecho que acontecia no fim de algumas missões está corrigido e as missões pagam normalmente.
+- **Progresso preservado** — cada nova versão instala por cima da anterior, sem desinstalar, e mantém o progresso e os saves.
+
+### História, loja e contratos
+
 - **Tutorial** — o tutorial original está presente e ativo no jogo.
-- **Eventos completos** — as 4 épocas estão completas, com 8 séries e 48 desafios.
-- **Eventos: saltar e bilhetes** — o botão de skip funciona e a compra de bilhetes funciona. Completar os 12 desafios de uma época concede as naves dessa época.
-- **Wingmen com contratação local** — como os wingmen originais dependiam do servidor, a contratação passou a ser feita localmente no jogo.
-- **Botão ALTERAR** — Jonas e Draak são os wingmen por defeito. Cada pressão em ALTERAR custa 50 créditos, só cobrados em caso de sucesso, e gera um piloto novo para aquela posição, com nome, retrato e nave diferentes do piloto atual e do outro wingman.
-- **Saya e Kyrrk** — também podem aparecer na contratação, sempre com as suas naves próprias: Saya no Styx e Kyrrk no Shamash II. A Saya usa a sua foto da história e os retratos aparecem corretamente, sem ficarem em branco.
+- **Missão do informante** — a história progride depois da derrota do chefe, em vez de ficar parada nesse ponto.
 - **Chefes** — numa partida nova, fica desbloqueado um chefe no mapa: Vh'arus Tengs.
+- **Loja a funcionar** — a loja mostra 21 ofertas, sem o aviso que a bloqueava.
+- **Contratos** — aparecem até 3 contratos no mapa, com a experiência no ritmo certo em relação às missões de história.
+- **Dificuldade base corrigida** — a dificuldade normal é mesmo normal e a do tutorial é a mais baixa, em vez de todas as missões serem forçadas para o nível difícil. Nos contratos, os inimigos voltaram ao ritmo normal, sem nascerem dois drones de cada vez onde devia nascer um.
+
+### Eventos
+
+- **As 4 épocas completas** — as épocas de eventos de 2018 estão todas no jogo: 4 épocas, 8 séries e 48 desafios, encadeadas uma de cada vez e com 30 dias cada.
+- **Saltar desafio** — o botão de saltar funciona, pelo preço de cada desafio, e o desafio saltado conta para fechar a série e a época.
+- **Comprar bilhetes** — a compra de bilhetes funciona, a 2 Mhaan-Tiq cada, até ao limite de 30 — tanto na tela do desafio como no popup que aparece depois de uma derrota.
+- **Débito ao iniciar** — começar um desafio desconta o seu custo em bilhetes, uma única vez.
+- **Recarga de bilhetes** — os bilhetes grátis voltam a encher, 1 por minuto, e o temporizador da recarga funciona e atualiza na tela.
+- **Repetir e reiniciar** — repetir uma missão de evento a partir da tela de derrota funciona, com o custo em Mhaan-Tiq, e a vitória na repetição conta. O botão de reiniciar também deixou de mostrar "não implementado".
+- **Saldo real na tela de derrota** — a tela de derrota mostra o saldo verdadeiro de Mhaan-Tiq.
+- **Naves das épocas** — completar os 12 desafios de uma época concede as naves dessa época.
+- **Comprar a recompensa da época** — a compra da recompensa com Mhaan-Tiq funcionou nas builds de teste feitas para isso.
+
+### Wingmen
+
+- **Contratação local** — como os wingmen originais dependiam do servidor, a contratação passou a ser feita localmente no jogo, sem servidor.
+- **Botão ALTERAR** — Jonas e Draak são os wingmen por defeito. Cada pressão em ALTERAR custa 50 créditos, só cobrados em caso de sucesso, e o valor fica guardado no save e atualizado na hora na barra de créditos.
+- **Piloto novo de cada vez** — cada contratação gera um piloto novo só para aquela posição, com nome, retrato e nave diferentes do piloto atual e do outro wingman. Há dezenas de combinações possíveis em qualquer nível, e o bónus do piloto é o da nave dele.
+- **Saya e Kyrrk** — também podem aparecer na contratação, sempre com as suas naves próprias: Saya no Styx e Kyrrk no Shamash II. Essas duas naves não entram no sorteio normal das outras contratações.
+- **Retratos sem ficarem em branco** — os retratos aparecem corretamente em todas as contratações: a Saya usa a sua foto da história e, quando uma foto não carrega, o jogo mostra o capacete por defeito em vez de ficar em branco.
+- **Servidor local de teste** — numa build de teste separada, o servidor no PC ligou-se ao jogo no telefone e colocou 6 pilotos vindos do servidor como wingmen suplentes.
+
+### Provado em builds de teste separados
+
+- **Blueprints** — numa build de teste separada, comprar com Mhaan-Tiq uma peça em falta para montar um equipamento funcionou no telefone. Este sistema ainda não entrou na linha principal do jogo.
 
 ## O que estamos a trabalhar para funcionar
 
