@@ -14,7 +14,7 @@ O jogo original, da Deep Silver Fishlabs, ficou injogável quando os servidores 
 
 - **Inimigos mais duros** — os inimigos das missões nascem um nível mais duros (DangerLevel +1), com armas melhores e naves mais resistentes. Os tutoriais não mudam, e o nível máximo é 7.
 - **Cerco sem mudar** — na missão de defender a Manticore, os drones que a atacam continuam a nascer um de cada vez, como antes.
-- **Teste no telefone ainda por fazer** — simulação: 1 917 testes a passar (os 3 erros são antigos e conhecidos, sem relação com esta versão).
+- **Teste no telefone: dificuldade confirmada** — no teste de 2026-12-08, numa partida nova, os inimigos ficaram mais duros sem ficarem impossíveis e sem crash. Falta ainda confirmar no Cerco que os drones continuam a nascer um de cada vez. Simulação: 1 917 testes a passar (os 3 erros são antigos e conhecidos, sem relação com esta versão).
 - SHA-256 do APK: `fcb985003df13c42dd6dfc6aa0dbadd0c484c38cdbf63355dc278983cfc5bcde` (109 831 690 bytes).
 
 Na versão anterior (38.10), a tentativa de destacar o primeiro chefe no mapa dos bosses não apareceu no ecrã no teste do telefone: a função do jogo foi chamada, mas o destaque não se viu. Fica como um detalhe menor — tudo o resto funciona.
@@ -80,7 +80,7 @@ Créditos das imagens: Pocket Gamer e Galaxy on Fire Wiki — ver [Fontes](#font
 
 - **Naves dos wingmen ao nível do jogador** — estamos a ajustar a contratação para a nave gerada seguir o Power Rating do jogador, nem muito mais forte nem muito mais fraca.
 - **Retrato do Kyrrk** — o Kyrrk vai passar a usar um retrato aleatório de wingman. A Saya mantém a sua foto da história.
-- **Dificuldade** — a Wave 38.11 já traz os inimigos um nível mais duros (ver Versão atual); falta o teste no telefone para confirmar que ficaram mais duros sem ficarem impossíveis, e que no Cerco os drones continuam a nascer um de cada vez.
+- **Dificuldade** — a Wave 38.11 já traz os inimigos um nível mais duros, e o teste no telefone confirmou que a dificuldade está boa (ver Versão atual); falta só confirmar no Cerco que os drones continuam a nascer um de cada vez.
 - **Progressão offline** — estamos a trabalhar para as recompensas de progressão depois do informante serem concedidas também offline, pela via normal do jogo.
 
 ## Aviso
