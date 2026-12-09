@@ -10,14 +10,14 @@ O jogo original, da Deep Silver Fishlabs, ficou injogável quando os servidores 
 
 ## Versão atual
 
-**Wave 38.11** — 2026-12-08. Instala por cima da 38.10, sem desinstalar, e mantém o progresso e os saves.
+**Wave 38.13** — 2026-12-08. Instala por cima da 38.12, sem desinstalar, e mantém o progresso e os saves.
 
-- **Inimigos mais duros** — os inimigos das missões nascem um nível mais duros (DangerLevel +1), com armas melhores e naves mais resistentes. Os tutoriais não mudam, e o nível máximo é 7.
-- **Cerco sem mudar** — na missão de defender a Manticore, os drones que a atacam continuam a nascer um de cada vez, como antes.
-- **Teste no telefone: dificuldade confirmada** — no teste de 2026-12-08, numa partida nova, os inimigos ficaram mais duros sem ficarem impossíveis e sem crash. Falta ainda confirmar no Cerco que os drones continuam a nascer um de cada vez. Simulação: 1 917 testes a passar (os 3 erros são antigos e conhecidos, sem relação com esta versão).
-- SHA-256 do APK: `fcb985003df13c42dd6dfc6aa0dbadd0c484c38cdbf63355dc278983cfc5bcde` (109 831 690 bytes).
+- **Pacote "ALL Golden Ships"** — um pacote na loja com todas as 28 naves douradas, por 1 Mhaan-Tiq no total (preço de teste). Aparece no separador "PACOTES ESP." (pacotes especiais), com o banner do dragão vermelho e o subtítulo "28 GOLDEN SHIPS". Comprar o pacote concede as 28 naves, que aparecem no hangar; o pacote desaparece depois de comprado.
+- **Teste no telefone ainda por fazer.**
+- **A 38.12 não mostrou as naves** — as 28 ofertas individuais da 38.12 (1 Mhaan-Tiq cada, APK `deb378565862a3cb45b7621971bac3a1e97a2a2ed40c121c648b4aae3cc4df7b`) não apareciam na loja do telefone: a loja listava-as por dentro, mas a interface não as desenhava, porque faltavam os dados de item de loja. Essa versão foi substituída pela 38.13; as 28 ofertas individuais já não existem.
+- SHA-256 do APK: `6b425069a9ece14ef8152a7e7166bdc9c0e13f39cd33193ea71a0acd6f7c6744` (109 839 882 bytes). Simulação: 1 980 testes a passar (os 3 erros são antigos e conhecidos, sem relação com esta versão).
 
-Na versão anterior (38.10), a tentativa de destacar o primeiro chefe no mapa dos bosses não apareceu no ecrã no teste do telefone: a função do jogo foi chamada, mas o destaque não se viu. Fica como um detalhe menor — tudo o resto funciona.
+Na 38.11, a dificuldade ficou confirmada no teste do telefone de 2026-12-08; falta só confirmar no Cerco que os drones continuam a nascer um de cada vez. Na 38.10, a tentativa de destacar o primeiro chefe no mapa dos bosses não apareceu no ecrã no teste do telefone — fica como um detalhe menor; tudo o resto funciona.
 
 ## Galeria
 
