@@ -23,20 +23,16 @@ Fighters and Gunships — and plasma, laser and ballistic weapons.
 
 ## Screenshots
 
-Real screenshots from the game running on the phone (Samsung Galaxy S20
-FE, projeto 116 v9, in Portuguese):
+Official game screenshots (Deep Silver Fishlabs):
 
-![Hangar — Ti-Nung and golden ships](images/hangar-ti-nung.jpg)
-*Hangar — Ti-Nung with the golden ships*
+![Space battle — homing missiles](https://www.alistdaily.com/wp-content/uploads/2016/05/GOF3_by_DeepSilverFISHLABS_Screenshot02_HomingMissiles.jpg)
+*Space battle — homing missiles (via AListDaily)*
 
-![Hangar — golden Shamash](images/hangar-shamash-gold.jpg)
-*Hangar — golden Shamash*
+![NeoVegas station](https://www.gamesource.it/wp-content/uploads/2016/12/GOF3-ManticoreScreen05-NeoVegas-1024x576.jpg)
+*NeoVegas station (via GameSource)*
 
-![Events — Season 2: Pilots of Neox](images/events-neox.jpg)
-*Events — Season 2: Pilots of Neox, with the Sutoé-Shii II event ship*
-
-![Freelance mission — Conquest: Pirates](images/mission-pirates.jpg)
-*Freelance mission — Conquest: Pirates, with mission rewards*
+![Capital ship battle](https://www.appgefahren.de/wp-content/uploads/2015/09/Galaxy-On-Fire-3-Manticore-3.jpg)
+*Capital ship battle (via appgefahren)*
 
 ## Current status
 
