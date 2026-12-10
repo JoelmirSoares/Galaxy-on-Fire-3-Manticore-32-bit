@@ -21,6 +21,23 @@ Fighters and Gunships — and plasma, laser and ballistic weapons.
 > no Wave 38 code, no restore list, no old hooks or versions are carried
 > over. The content comes fresh from KiritoJPK's bridge source.
 
+## Screenshots
+
+Real screenshots from the game running on the phone (Samsung Galaxy S20
+FE, projeto 116 v9, in Portuguese):
+
+![Hangar — Ti-Nung and golden ships](images/hangar-ti-nung.jpg)
+*Hangar — Ti-Nung with the golden ships*
+
+![Hangar — golden Shamash](images/hangar-shamash-gold.jpg)
+*Hangar — golden Shamash*
+
+![Events — Season 2: Pilots of Neox](images/events-neox.jpg)
+*Events — Season 2: Pilots of Neox, with the Sutoé-Shii II event ship*
+
+![Freelance mission — Conquest: Pirates](images/mission-pirates.jpg)
+*Freelance mission — Conquest: Pirates, with mission rewards*
+
 ## Current status
 
 **v9 — 2026-12-10. The game works on the phone.**
