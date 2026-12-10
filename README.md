@@ -1,94 +1,143 @@
-# Galaxy on Fire 3: Manticore — 32-bit
+# Galaxy on Fire 3: Manticore — native 32-bit (projeto 116)
 
-![Galaxy on Fire 3: Manticore](https://media.pocketgamer.com/artwork/na-iabx/gof3manticore_announcement_screen_3.jpg)
+Native 32-bit rebuild of *Galaxy on Fire 3: Manticore* (Deep Silver Fishlabs)
+for Android, so the game works **100% offline** after the servers shut down.
 
-Reconstrução nativa em 32-bit de *Galaxy on Fire 3: Manticore* para Android, para o jogo voltar a funcionar **100% offline**.
+The original game became unplayable when its servers closed. This project
+rebuilds it from the 116 APK plus the bridge/loader source, removes the
+Dynarmic 64-bit bridge entirely, and ports the bridge's content to a native
+32-bit loader. The result is the same game, running natively in 32-bit, with
+the shop, events, contracts, informants, bosses, blueprints, rewards and
+progress working offline.
 
-O jogo original, da Deep Silver Fishlabs, ficou injogável quando os servidores fecharam. Este projeto reconstrói o jogo, substitui o que dependia do servidor e preserva o progresso e os saves a cada nova versão.
+*Galaxy on Fire 3: Manticore* is a space shooter set in the Neox sector. The
+player is a bounty hunter operating from the Manticore mothership, taking
+contracts, fighting bosses, upgrading ships and weapons, and advancing the
+story, accompanied by two wingmen. There are three ship classes — Scouts,
+Fighters and Gunships — and plasma, laser and ballistic weapons.
 
-*Galaxy on Fire 3: Manticore* é um shooter espacial no setor Neox. O jogador é um caçador de recompensas que opera a partir da nave-base Manticore, aceita contratos, enfrenta chefes, melhora naves e armas e avança pela história, acompanhado por dois wingmen. Há três classes de naves — Scouts, Fighters e Gunships — e armas de plasma, laser e balísticas.
+> **Previous direction superseded.** Earlier work on this repository (the
+> Wave 38 line) is archived history only. Projeto 116 starts from scratch:
+> no Wave 38 code, no restore list, no old hooks or versions are carried
+> over. The content comes fresh from KiritoJPK's bridge source.
 
-## Versão atual
+## Current status
 
-**Wave 38.13** — 2026-12-08. Instala por cima da 38.12, sem desinstalar, e mantém o progresso e os saves.
+**v9 — 2026-12-10. The game works on the phone.**
 
-- **Pacote "ALL Golden Ships"** — um pacote na loja com todas as 28 naves douradas, por 1 Mhaan-Tiq no total (preço de teste). Aparece no separador "PACOTES ESP." (pacotes especiais), com o banner do dragão vermelho e o subtítulo "28 GOLDEN SHIPS". Comprar o pacote concede as 28 naves, que aparecem no hangar; o pacote desaparece depois de comprado.
-- **Teste no telefone ainda por fazer.**
-- **A 38.12 não mostrou as naves** — as 28 ofertas individuais da 38.12 (1 Mhaan-Tiq cada, APK `deb378565862a3cb45b7621971bac3a1e97a2a2ed40c121c648b4aae3cc4df7b`) não apareciam na loja do telefone: a loja listava-as por dentro, mas a interface não as desenhava, porque faltavam os dados de item de loja. Essa versão foi substituída pela 38.13; as 28 ofertas individuais já não existem.
-- SHA-256 do APK: `6b425069a9ece14ef8152a7e7166bdc9c0e13f39cd33193ea71a0acd6f7c6744` (109 839 882 bytes). Simulação: 1 980 testes a passar (os 3 erros são antigos e conhecidos, sem relação com esta versão).
+- Reaches the menu and the hangar; the hangar freeze is fixed.
+- A full mission was played and **won** on the phone (Samsung Galaxy S20
+  FE, SM-G780G): boss **Tripura** killed, boss event
+  `Trim_Grind_Boss_02_Killed` raised, rewards **+2,181 credits, +18
+  Mhaan-Tiq**, blueprint drops (1 silver + 6 bronze + 1 gold), contracts
+  (3 on the map), informants and the galaxy map working, ~60 fps steady,
+  clean pause. No crash or error in the log.
+- Flash patches proven working (`flash patch: 1 interface fix(es)
+  applied when the menus load`).
+- Installs over v8 without uninstalling and keeps the save.
 
-Na 38.11, a dificuldade ficou confirmada no teste do telefone de 2026-12-08; falta só confirmar no Cerco que os drones continuam a nascer um de cada vez. Na 38.10, a tentativa de destacar o primeiro chefe no mapa dos bosses não apareceu no ecrã no teste do telefone — fica como um detalhe menor; tudo o resto funciona.
+## What is in this repository
 
-## Galeria
+| Path | What it is |
+|---|---|
+| `src/` | The native 32-bit loader (`libgofm.so`): `loader_p116.cpp` plus `block_a1/a2/b/c.cpp` with the 25 ported `Install...` hooks, and the data tables (`.inc`) the loader uses |
+| `BUILD.md` | Full build record, v1–v9: every crash, its proven cause, its fix, and the verification for each version |
+| `tools/` | Packaging scripts (`package_v3.py`–`package_v9.py`), the dex patch (`patch_dex.py`), and the simulation/verification script (`sim_p116.py`, 289 checks) |
 
-![Combate espacial em Galaxy on Fire 3](https://media.pocketgamer.com/images/featimgs/gof-3-gof3.jpg)
+## What the loader does
 
-![Screenshot de Galaxy on Fire 3: Manticore](https://static.wikia.nocookie.net/galaxyonfire/images/3/39/Galaxy-On-Fire-3-Manticore-2.jpg/revision/latest/scale-to-width-down/670?cb=20150910202548)
+The loader is `libgofm.so`. The game library is renamed `libgofx.so`.
+At `JNI_OnLoad` the loader dlopens the game and `libfmod.so`, runs all 25
+installs, calls fmod's `JNI_OnLoad` then the game's, and registers all 79
+JNI natives from the bridge's table. Ported from the bridge source:
 
-![Screenshot de Galaxy on Fire 3: Manticore](https://static.wikia.nocookie.net/galaxyonfire/images/4/44/Galaxy-On-Fire-3-Manticore-1.jpg/revision/latest/scale-to-width-down/670?cb=20150910202457)
+- **Shop** — 28 offers (bridge prices: ships 50 MT, weapons 25 MT,
+  golden/development ships 1000 MT)
+- **Rewards** — credits/MT per kill, weapon upgrades in credits
+- **Progress** — new game when the save is missing, offline login
+- **Events** — 4 seasons × 12 challenges = 48
+- **Contracts** — up to 3 on the map
+- **Informants / boss ladder / boss death / boss events** — 77 bosses,
+  per-boss progression events
+- **Blueprints** — drops of 671 part types; 147 blueprint items
+- **Flight tweaks, hangar return, lore images, flash fix, tutorial /
+  hangar / touch tracking, idle-in-pause, UI, audio (FMOD 6 buffers),
+  map pacing 60 Hz, frame stats, lens flare, dynmesh**
+- Save redirected to the app data folder; volume keys ignored during
+  videos; 79 JNI methods registered
 
-Créditos das imagens: Pocket Gamer e Galaxy on Fire Wiki — ver [Fontes](#fontes).
+## How to build
 
-## O que já funciona
+The build is documented step by step in `BUILD.md` (inputs, base
+assembly, toolchain, mandatory verification). In short:
 
-### Jogo base e estabilidade
+1. **Inputs (not in this repository):** the original 116 APK
+   (`gof3_arm64_116_thra.apk`, SHA-256
+   `2019ab6afa3c9fbe162e49390c3abddfbb050be9a8307ae611d6273df71ac053`),
+   and a signing keystore. The APK, the OBB and the keystore are never
+   committed. The port itself was based on KiritoJPK's bridge/loader
+   source, shared privately — it is not included here and is not
+   needed to build from this repository (see Credits).
+2. **Toolchain:** Android NDK r27c
+   (`clang --target=armv7a-linux-androideabi23 -mthumb -march=armv7-a
+   -mfpu=vfpv3-d16 -mfloat-abi=softfp -O2 -fPIC -shared -llog -ldl
+   -pthread`), build-tools 33.0.2 (`zipalign`, `apksigner`).
+3. **Build the loader** from `src/` (one translation unit;
+   `loader_p116.cpp` includes the block files) as `libgofm.so`.
+4. **Package** with `tools/package_v9.py` (it stages the 116 APK
+   contents, swaps in the loader, and copies each entry's compression
+   method from the original 116 APK — `assets/game.jet` **must** be
+   STORED, not DEFLATED; see v6 below), then sign with `apksigner`.
+   The packaging scripts reference the local 116 APK path
+   (`/home/hatch/workspace/user/files/gof3_arm64_116_thra.apk`) —
+   adapt it to your machine.
+5. **Verify before any phone test:** `tools/sim_p116.py` must report
+   **289 PASS / 0 FAIL / 0 UNRESOLVED**, plus `apksigner verify`,
+   `zipalign -c`, and zero arm64 (only `armeabi-v7a`). Simulation
+   proves the mechanism, never the gameplay — the phone test decides.
 
-- **Reconstrução nativa em 32-bit** — o jogo corre direto no telefone, sem a ponte de tradução 32→64 bits, e **100% offline**: abre, joga e completa missões sem servidor.
-- **Base de arranque preservada** — a correção que faz o motor de áudio arrancar junto com o jogo está presente em todas as versões desde o início do projeto e nunca se perde de uma versão para a seguinte.
-- **Desempenho** — o jogo corre a 59–61 FPS. O loop em pausa já não consome um núcleo inteiro, a interface já não recalcula a cada frame o que não mudou e os buffers de áudio foram alargados para o som não estalar com muitos sons ao mesmo tempo.
-- **Resolução corrigida** — acabou a faixa espelhada na borda do ecrã.
-- **Ícones do hangar de volta** — os ícones que faltavam no hangar voltaram a aparecer.
-- **Sessões longas sem congelar** — a fuga de cercas de sincronização da GPU, que fazia o jogo congelar ao fim de cerca de 10 minutos, está corrigida: uma sessão de 21,7 minutos correu sem congelar. A varredura que limpa essas cercas também já não fecha ficheiros que estão em uso, por isso não provoca fechos do jogo.
-- **Missões terminam com pagamento** — o fecho que acontecia no fim de algumas missões está corrigido e as missões pagam normalmente.
-- **Progresso preservado** — cada nova versão instala por cima da anterior, sem desinstalar, e mantém o progresso e os saves.
+## History (v1–v9)
 
-### História, loja e contratos
+Each version fixed the crash the previous one hit on the phone. Full
+detail in `BUILD.md`.
 
-- **Tutorial** — o tutorial original está presente e ativo no jogo.
-- **Missão do informante** — a história progride depois da derrota do chefe, em vez de ficar parada nesse ponto.
-- **Chefes** — numa partida nova, fica desbloqueado um chefe no mapa: Vh'arus Tengs.
-- **Loja a funcionar** — a loja mostra 21 ofertas, sem o aviso que a bloqueava.
-- **Contratos** — aparecem até 3 contratos no mapa, com a experiência no ritmo certo em relação às missões de história.
-- **Dificuldade base corrigida** — a dificuldade normal é mesmo normal e a do tutorial é a mais baixa, em vez de todas as missões serem forçadas para o nível difícil. Nos contratos, os inimigos voltaram ao ritmo normal, sem nascerem dois drones de cada vez onde devia nascer um.
+| Version | Date | What happened |
+|---|---|---|
+| v1 | 2026-12-10 | All 25 hooks ported in one native 32-bit build. Crashed on launch: `dlopen failed: library "libc++_shared.so" not found`. |
+| v2 | 2026-12-10 | Loader rebuilt with static libc++. Crashed on unregistered natives: `No implementation found for NativeHandler.isCrashreportingEnabled()`. |
+| v3 | 2026-12-10 | Ported `RegisterExportedNatives`: all 79 natives registered. Crashed in `DataController::init` (static game data failed to load). |
+| v4 | 2026-12-10 | Swapped to the bridge's offline dex (Adjust gone). Crashed on `FirebaseInitProvider` — the manifest still declared it. (Also proved: the Adjust "PRODUCTION" message is a red herring — its assert only logs, never aborts.) |
+| v5 | 2026-12-10 | Offline manifest. Crashed in `DataController::init`: `No such file: /data.pdb`. The OBB was intact on the phone — not a missing OBB. |
+| v6 | 2026-12-10 | **Root cause found:** `assets/game.jet` was DEFLATED in the APK, but the game's TIN reader requires it STORED. Packaging now copies each entry's compression method from the original 116 APK. Crashed later with a JNI error: `java_class == null` in `GetStaticMethodID` — the offline dex has no Firebase class. |
+| v7 | 2026-12-10 | Back to the 116 intact dex + 116 manifest, keeping the v6 packaging. Crashed with SIGSEGV, null dereference in `Hash(std::string)`. |
+| v8 | 2026-12-10 | **Our loader bug:** `BeKilledBosses` dereferenced the string pointer once too many before calling `Hash` (passed `0x31` instead of the pointer); 5 call sites fixed. Reached the menu for the first time — then froze in the hangar: the 3D slot cycled endlessly between two ship prefabs, never completing the fade-in (`switchShipShader` always 0). |
+| v9 | 2026-12-10 | NOPs the branch after the `switchShipShader` check in `triggerFadeIn`, so the fade-in completes even when the shader switch fails. **Phone test: works** — hangar freeze fixed, full mission played and won (see status above). |
 
-### Eventos
+v9 APK: 102,465,609 bytes, SHA-256
+`1a79de2d0c17939a4339ca62714859e6abed9dba78daa597d7df7c3d5a1a7849`.
+APKs are not committed (over GitHub's 100 MB file limit); releases are
+delivered directly.
 
-- **As 4 épocas completas** — as épocas de eventos de 2018 estão todas no jogo: 4 épocas, 8 séries e 48 desafios, encadeadas uma de cada vez e com 30 dias cada.
-- **Saltar desafio** — o botão de saltar funciona, pelo preço de cada desafio, e o desafio saltado conta para fechar a série e a época.
-- **Comprar bilhetes** — a compra de bilhetes funciona, a 2 Mhaan-Tiq cada, até ao limite de 30 — tanto na tela do desafio como no popup que aparece depois de uma derrota.
-- **Débito ao iniciar** — começar um desafio desconta o seu custo em bilhetes, uma única vez.
-- **Recarga de bilhetes** — os bilhetes grátis voltam a encher, 1 por minuto, e o temporizador da recarga funciona e atualiza na tela.
-- **Repetir e reiniciar** — repetir uma missão de evento a partir da tela de derrota funciona, com o custo em Mhaan-Tiq, e a vitória na repetição conta. O botão de reiniciar também deixou de mostrar "não implementado".
-- **Saldo real na tela de derrota** — a tela de derrota mostra o saldo verdadeiro de Mhaan-Tiq.
-- **Naves das épocas** — completar os 12 desafios de uma época concede as naves dessa época.
-- **Comprar a recompensa da época** — a compra da recompensa com Mhaan-Tiq funcionou nas builds de teste feitas para isso.
+## Credits
 
-### Wingmen
+- **KiritoJPK** — creator of the 64-bit bridge and its loader source,
+  which this project ports to native 32-bit. The bridge source itself
+  was shared privately and is not included here — only the ported
+  loader is.
+- **Joelmir Soares** — project owner, phone testing (nine versions in
+  one day), and the save the fixes were validated against.
+- *Galaxy on Fire 3: Manticore* is © Deep Silver Fishlabs. This is an
+  unofficial fan rebuild to keep the game playable offline; no game
+  assets, APK or OBB are distributed here.
 
-- **Contratação local** — como os wingmen originais dependiam do servidor, a contratação passou a ser feita localmente no jogo, sem servidor.
-- **Botão ALTERAR** — Jonas e Draak são os wingmen por defeito. Cada pressão em ALTERAR custa 50 créditos, só cobrados em caso de sucesso, e o valor fica guardado no save e atualizado na hora na barra de créditos.
-- **Piloto novo de cada vez** — cada contratação gera um piloto novo só para aquela posição, com nome, retrato e nave diferentes do piloto atual e do outro wingman. Há dezenas de combinações possíveis em qualquer nível, e o bónus do piloto é o da nave dele.
-- **Saya e Kyrrk** — também podem aparecer na contratação, sempre com as suas naves próprias: Saya no Styx e Kyrrk no Shamash II. Essas duas naves não entram no sorteio normal das outras contratações.
-- **Retratos sem ficarem em branco** — os retratos aparecem corretamente em todas as contratações: a Saya usa a sua foto da história e, quando uma foto não carrega, o jogo mostra o capacete por defeito em vez de ficar em branco.
-- **Servidor local de teste** — numa build de teste separada, o servidor no PC ligou-se ao jogo no telefone e colocou 6 pilotos vindos do servidor como wingmen suplentes.
+## Open points
 
-### Provado em builds de teste separados
-
-- **Blueprints** — numa build de teste separada, comprar com Mhaan-Tiq uma peça em falta para montar um equipamento funcionou no telefone. Este sistema ainda não entrou na linha principal do jogo.
-
-## O que estamos a trabalhar para funcionar
-
-- **Naves dos wingmen ao nível do jogador** — estamos a ajustar a contratação para a nave gerada seguir o Power Rating do jogador, nem muito mais forte nem muito mais fraca.
-- **Retrato do Kyrrk** — o Kyrrk vai passar a usar um retrato aleatório de wingman. A Saya mantém a sua foto da história.
-- **Dificuldade** — a Wave 38.11 já traz os inimigos um nível mais duros, e o teste no telefone confirmou que a dificuldade está boa (ver Versão atual); falta só confirmar no Cerco que os drones continuam a nascer um de cada vez.
-- **Progressão offline** — estamos a trabalhar para as recompensas de progressão depois do informante serem concedidas também offline, pela via normal do jogo.
-
-## Aviso
-
-Projeto de fã, sem afiliação com a Deep Silver Fishlabs. *Galaxy on Fire 3: Manticore* e todos os recursos do jogo original pertencem aos seus respetivos detentores. Este repositório documenta o trabalho de reconstrução; não distribui o jogo original.
-
-## Fontes
-
-- [GDC 2016: Hands-on with Galaxy on Fire 3 - Manticore — Pocket Gamer](https://www.pocketgamer.com/galaxy-on-fire-3-manticore/gdc-2016-hands-on-with-the-jaw-droppingly-gorgeous-galaxy-on-fire-3-manticore/)
-- [Galaxy on Fire 3 — Galaxy on Fire Wiki](https://galaxyonfire.fandom.com/wiki/Galaxy_on_Fire_3)
-- [Galaxy on Fire 3: Manticore — MobyGames](https://www.mobygames.com/game/94764/galaxy-on-fire-3-manticore/releases/)
+- Shop prices are the bridge's (50/25/1000/1000 MT); no test-price
+  decision yet.
+- Lore images (`.jpg`) were not in the bridge source zip — their origin
+  is unknown; lore works as text only for now.
+- Exact informant/boss script reconnect by container UID is still
+  pending.
+- Why `VfxController::switchShipShader` fails in this build is not yet
+  proven (null controller vs. handle/world mismatch) — the v9 fix does
+  not depend on it, but it is the next question if the hangar misbehaves.
