@@ -36,7 +36,8 @@ Official game screenshots (Deep Silver Fishlabs):
 
 ## Current status
 
-**v9 — 2026-12-10. The game works on the phone.**
+**v12 — 2026-12-10. The game works on the phone, and the blueprint
+"LOREM" text is fixed.**
 
 - Reaches the menu and the hangar; the hangar freeze is fixed.
 - A full mission was played and **won** on the phone (Samsung Galaxy S20
@@ -48,14 +49,23 @@ Official game screenshots (Deep Silver Fishlabs):
 - Flash patches proven working (`flash patch: 1 interface fix(es)
   applied when the menus load`).
 - Installs over v8 without uninstalling and keeps the save.
+- **v10–v12 — blueprint buttons:** v10 hooked `setBlueprintIcons`
+  directly (icons and colours work); v11 tried clearing the "LOREM"
+  caption via `setCaption("")` — the log showed the call ran, but the
+  text stayed, because `setCaption` goes through ActionScript
+  `setCaptionAndResize`, which ignores an empty caption. v12 clears it
+  in native code with `setCaptionOnAnchor` on
+  `captionAnchorBPparts_mc` (plus a `setCaptionVisible(false)` safeguard).
+  **Phone test: "LOREM" is gone** — the three buttons show their
+  quantities cleanly (11/45, 2/18, 2/9).
 
 ## What is in this repository
 
 | Path | What it is |
 |---|---|
 | `src/` | The native 32-bit loader (`libgofm.so`): `loader_p116.cpp` plus `block_a1/a2/b/c.cpp` with the 25 ported `Install...` hooks, and the data tables (`.inc`) the loader uses |
-| `BUILD.md` | Full build record, v1–v9: every crash, its proven cause, its fix, and the verification for each version |
-| `tools/` | Packaging scripts (`package_v3.py`–`package_v9.py`), the dex patch (`patch_dex.py`), and the simulation/verification script (`sim_p116.py`, 289 checks) |
+| `BUILD.md` | Full build record, v1–v12: every crash, its proven cause, its fix, and the verification for each version |
+| `tools/` | Packaging scripts (`package_v3.py`–`package_v12.py`), the dex patch (`patch_dex.py`), and the simulation/verification script (`sim_p116.py`, 295 checks) |
 
 ## What the loader does
 
@@ -97,7 +107,7 @@ assembly, toolchain, mandatory verification). In short:
    -pthread`), build-tools 33.0.2 (`zipalign`, `apksigner`).
 3. **Build the loader** from `src/` (one translation unit;
    `loader_p116.cpp` includes the block files) as `libgofm.so`.
-4. **Package** with `tools/package_v9.py` (it stages the 116 APK
+4. **Package** with `tools/package_v12.py` (it stages the 116 APK
    contents, swaps in the loader, and copies each entry's compression
    method from the original 116 APK — `assets/game.jet` **must** be
    STORED, not DEFLATED; see v6 below), then sign with `apksigner`.
@@ -105,11 +115,11 @@ assembly, toolchain, mandatory verification). In short:
    (`/home/hatch/workspace/user/files/gof3_arm64_116_thra.apk`) —
    adapt it to your machine.
 5. **Verify before any phone test:** `tools/sim_p116.py` must report
-   **289 PASS / 0 FAIL / 0 UNRESOLVED**, plus `apksigner verify`,
+   **295 PASS / 0 FAIL / 0 UNRESOLVED**, plus `apksigner verify`,
    `zipalign -c`, and zero arm64 (only `armeabi-v7a`). Simulation
    proves the mechanism, never the gameplay — the phone test decides.
 
-## History (v1–v9)
+## History (v1–v12)
 
 Each version fixed the crash the previous one hit on the phone. Full
 detail in `BUILD.md`.
@@ -125,9 +135,14 @@ detail in `BUILD.md`.
 | v7 | 2026-12-10 | Back to the 116 intact dex + 116 manifest, keeping the v6 packaging. Crashed with SIGSEGV, null dereference in `Hash(std::string)`. |
 | v8 | 2026-12-10 | **Our loader bug:** `BeKilledBosses` dereferenced the string pointer once too many before calling `Hash` (passed `0x31` instead of the pointer); 5 call sites fixed. Reached the menu for the first time — then froze in the hangar: the 3D slot cycled endlessly between two ship prefabs, never completing the fade-in (`switchShipShader` always 0). |
 | v9 | 2026-12-10 | NOPs the branch after the `switchShipShader` check in `triggerFadeIn`, so the fade-in completes even when the shader switch fails. **Phone test: works** — hangar freeze fixed, full mission played and won (see status above). |
+| v10 | 2026-12-10 | Hooks `setBlueprintIcons` directly (`0x12fc3c0`) — the hangar blueprint buttons get their icons and colours. Hook fired on the phone (3 parts, 3 buttons), but the "LOREM" placeholder text remained. |
+| v11 | 2026-12-10 | Tries to remove "LOREM" by calling `setCaption("")` on each button. The log showed the call ran, but the text stayed: `setCaption` goes through ActionScript `setCaptionAndResize`, which ignores an empty caption. |
+| v12 | 2026-12-10 | Clears the caption in native code with `setCaptionOnAnchor` on `captionAnchorBPparts_mc`, plus a `setCaptionVisible(false)` safeguard. **Phone test: "LOREM" is gone** — quantities read cleanly (11/45, 2/18, 2/9). |
 
 v9 APK: 102,465,609 bytes, SHA-256
 `1a79de2d0c17939a4339ca62714859e6abed9dba78daa597d7df7c3d5a1a7849`.
+v12 APK: 102,469,705 bytes, SHA-256
+`b541c7625372b4e7c5cc3888e36e3826ec1fe7996c8fb121c7a2ec8c5fcf3911`.
 APKs are not committed (over GitHub's 100 MB file limit); releases are
 delivered directly.
 
@@ -137,7 +152,7 @@ delivered directly.
   which this project ports to native 32-bit. The bridge source itself
   was shared privately and is not included here — only the ported
   loader is.
-- **Joelmir Soares** — project owner, phone testing (nine versions in
+- **Joelmir Soares** — project owner, phone testing (twelve versions in
   one day), and the save the fixes were validated against.
 - *Galaxy on Fire 3: Manticore* is © Deep Silver Fishlabs. This is an
   unofficial fan rebuild to keep the game playable offline; no game
