@@ -85,18 +85,31 @@ void InstallProgressFallback()
 
 void InstallAudio()
 {
-    constexpr int count = 6; // BridgeFeatures::kAudioBufferCount (game: 4)
+    constexpr int count = 8; // v38.64: 8x512/24kHz=170ms (bridge 6=128ms, game 4=85ms); latencia +43ms declarada
+    constexpr int channels = 80; // v38.127: canais reais FMOD 64->80 (efeitos cortavam no pico 253 pedidos/63 reais/221 virtuais da v38.124)
     if (count == 4) return;
     const uintptr_t init = resolve_sym2("_ZN2ae5sound9FModSound4initEPNS_8resource14RootFileSystemE") & ~1u;
     // +0x68: mov.w r1,#0x200 (buffer length); +0x6c: movs r2,#4 (buffers); then blx setDSPBufferSize
+    // +0x74: movs r1,#0x40 (64) then blx FMOD::System::setSoftwareChannels
+    // +0x7c: movw r1,#0x5dc0 (24000) setSoftwareFormat -- mixer 24kHz intacto, nunca 48kHz
     if (!init || count < 2 || count > 32 || *(volatile uint16_t*)(init + 0x68) != 0xf44f ||
         *(volatile uint16_t*)(init + 0x6a) != 0x7100 || *(volatile uint16_t*)(init + 0x6c) != 0x2204) {
         glog("audio: FModSound::init not as expected, buffers unchanged");
+        glog("audio80: v38.127 DESLIGADO fail-closed init inesperado canais64 intactos mixer24kHz prioridades intactas");
         return;
     }
     const uint16_t patched = static_cast<uint16_t>(0x2200 | count); // movs r2,#count
     patch_write(init + 0x6c, &patched, 2);
-    glog("audio: FMOD mixes into %d buffers of 512 samples (game: 4), %d ms in all", count, count * 512 * 1000 / 24000);
+    glog("audio: v38.64 FMOD mixes into %d buffers of 512 samples (game: 4, bridge: 6), %d ms in all", count, count * 512 * 1000 / 24000);
+    if (*(volatile uint16_t*)(init + 0x74) != 0x2140 ||
+        *(volatile uint16_t*)(init + 0x7c) != 0xf645 ||
+        *(volatile uint16_t*)(init + 0x7e) != 0x51c0) {
+        glog("audio80: v38.127 DESLIGADO fail-closed setSoftwareChannels/mixer24kHz nao como esperado canais64 intactos prioridades intactas");
+        return;
+    }
+    const uint16_t patched_channels = static_cast<uint16_t>(0x2100 | channels); // movs r1,#80
+    patch_write(init + 0x74, &patched_channels, 2);
+    glog("audio80: v38.127 canais reais FMOD 64->80 setSoftwareChannels init+0x74 mixer24kHz intacto prioridades intactas sem censo");
 }
 
 } // namespace block_a1

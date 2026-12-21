@@ -28,13 +28,21 @@
  *   WeaponUpgradeView::updateUgrade 0x135df0e e92d 4ff0 af03 b081 4604
  *     (first 10 B: push.w/add/sub/mov, no PC-rel, no branch) — hook10
  *     + verbatim trampoline safe.
- *   UpgradeButton::setQuickFinish 0x1206ffc e92d 43f0 af03 b081
- *     (first 8 B safe) — but NOT hooked at its entry: it has THREE
- *     callers (DeviceUpgradeView::updateUgrade 0x12f7e5e,
+ *   UpgradeButton::setQuickFinish 0x1206ffc e92d 43f0 af03 b081.
+ *     THREE callers (DeviceUpgradeView::updateUgrade 0x12f7e5e,
  *     ShipUpgradeView::updateUgrade 0x134a160,
- *     WeaponUpgradeView::updateUgrade 0x135dfe2) and the bridge only
- *     changes WEAPON upgrades (ship upgrades keep Mhaan-Tiq), so an
- *     entry hook would rewrite device/ship buttons too.
+ *     WeaponUpgradeView::updateUgrade 0x135dfe2; census: exactly 3
+ *     BLX to PLT 0xe19284, no direct branch/literal/reloc to the
+ *     entry). Weapon (bridge) and ship (v38) upgrades cost credits;
+ *     each redirects only its own call site to RwWeaponQuickFinish,
+ *     device untouched. v38 allocated the redirect stub with mmap
+ *     within BL range -- impossible here: the whole +/-16 MB window
+ *     is inside the game's RX LOAD, so it failed on the phone
+ *     (73/74). v38.1 puts the 8-byte stub in the section-alignment
+ *     padding at 0xed2414 (.plt ends there, .text starts 0xed2420;
+ *     12 zero bytes, no section/symbol/exidx/reloc/branch target --
+ *     provably dead for this 116 binary; zero preflight fails
+ *     closed on any other binary). Last 4 bytes stay zero guard.
  *   WeaponUpgradeView::updateUgrade is called ONLY from update()'s
  *     tail (b.w at 0x135df0a -> veneer 0x16c1db4, sole caller), so the
  *     view-update redraw hooks updateUgrade's ENTRY instead of the
@@ -44,6 +52,14 @@
  *     HangarChildMediator::getCredits.
  *   createWeaponCache 0x13ada08 6de2 / instantUpgrade 0x13b1dfa f852 cf98 /
  *     0x13b1e18 f446 1680 — ALL MATCH.
+ *   Ship component upgrades in credits (v38, work/v38-ship-credits.md,
+ *     disassembly of the pristine 116 .so 2026-12-12): ship cache price
+ *     helper 0x13ae122 6de2, showMhaantiqUpgradeState 0x134a5c6 f6c8 e3b8
+ *     (blx getMhaanTiq PLT 0xe12d38) / 0x134a5d6 2301, instantUpgrade(Ship)
+ *     0x13b1d48 f852 ef98 / 0x13b1d66 f446 1680, ShipUpgradeView::updateUgrade
+ *     quick-finish call 0x134a160 f6cf e090 — ALL MATCH. Unlike the weapon,
+ *     no view redraw hook: onCreditsChanged refreshes the button natively
+ *     once CostsType is CREDITS.
  *   LocalDataManager::setPlayer 0xf967a6 b5f0 af03 b081 4604 (+12: e9d4
  *     561d) — MATCHES; 2 mod 4 as the bridge requires.
  *   Menu movie string at 0x26831a8 is "/swf/menu\0" — MATCHES.
@@ -58,11 +74,8 @@
  * 8-byte jump at 0xfb2f80/0xfb2f88 would corrupt that epilogue.
  * Therefore:
  *   - the view-update redraw hooks updateUgrade's ENTRY (see above);
- *   - the quick-finish redraw redirects the call site at 0x135dfe2
- *     through a stub allocated by the loader near the game library
- *     (alloc_exec_near, inside BL range +/-16 MB); if no near memory
- *     is available, that one redraw is skipped with a log line and
- *     everything else still installs.
+ *   - the quick-finish redraw redirects ship/weapon call sites to
+ *     the cave stub at 0xed2414 (v38.1; see above).
  *   - the finish-hook restore above also leaves the old bounty block
  *     at 0xfb2f5c unreachable (its only entry was the branch from
  *     finish); startShipRepair itself is untouched.
@@ -91,6 +104,7 @@ void BlueprintDropsBeforeFinish(uintptr_t mission);
 void BlueprintDropsAfterFinish(uintptr_t service, uintptr_t ships, uintptr_t weapons, uintptr_t devices,
                                uintptr_t result);
 bool InformantsWaiting();
+bool BettyMigrationBlocked();  /* v38.87: oferta Betty escondida se migracao recusar */
 bool InformantsRequired(uint32_t boss_uid);
 void InformantsGateBosses(uintptr_t service, uintptr_t missions, uintptr_t player);
 }  // namespace block_b
@@ -190,17 +204,43 @@ static constexpr uintptr_t kShPlayerHasBits = 0x08, kShPlayerMhaantiqs = 0x98, k
 static constexpr uint32_t kShMhaantiqsHasBit = 0x100000;
 static constexpr uintptr_t kShUpdateProducts = 0x10d7378, kShUpdateProductsEnd = 0x10d74a0;
 
-// Prices (bridge_features.h): ships 50 MT, weapons/devices 25 MT,
-// golden ships 1000 MT, dev ships 1000 MT.
-static constexpr int kShopShipPrice = 50, kShopWeaponPrice = 25, kShopGoldenShipsPrice = 1000, kShopDevShipsPrice = 1000;
-
+// v38.137 precos loja naves +25% (Joelmir tudo numa build, opcao1
+// suave melhorias): comum 60-90 -> 75-113 MT (112.5->113), HONOR75->94,
+// Betty375->469 (arredondado inteiro mais proximo, declarado);
+// pacote Gold 1250->938 (-25%), Dev600->540 (-10%), sem Betty Gold,
+// arma/dispositivo25 intactos. Tela=cobrado: ShopListedPrice e
+// cobranca usam ShopOfferPrice. Sem cobranca retroativa.
+static constexpr int kShopWeaponPrice = 25, kShopGoldenShipsPrice = 938,
+                     kShopDevShipsPrice = 540, kShopBettyPrice = 469,
+                     kShopHonorPrice = 94;
+struct ShopShipPrice { const char* name; int price; };
+static const ShopShipPrice kShopShipPrices[] = {
+    {"Prog01_ShipWeapon_ClassicNivelianPower", 75},   // Aegir
+    {"Prog03_ShipWeapon_LegendOfTheBloodstar", 88},   // Bloodstar
+    {"Prog05_ShipWeapon_BigBadBeauties", 88},         // Albatross
+    {"Prog07_ShipWeapon_TheVosskElite", 88},          // Chu'Koth
+    {"Prog09_ShipWeapon_TerranPowerHouse", 94},       // Atlas
+    {"Prog11_ShipWeapon_BlastToThePast", 88},         // Mar'Dk
+    {"Prog14_ShipWeapon_LegacyOfVosskPower", 88},     // H'Soc
+    {"Prog17_ShipWeapon_VosskBigBossStyle", 106},      // Shamash II
+    {"Prog20_ShipWeapon_TerranSwiftPower", 94},       // Nereus
+    {"Prog23_ShipWeapon_NivelianPowerEvolution", 106}, // Atauno Gr'gath
+    {"Prog26_ShipWeapon_BestOfRigantVortex", 113},     // Sona-teh
+    {"Ship_Dragon", 106},                              // Cronus Dragon
+    {"Ship_Shop_ShoterPaah", 94}, {"Ship_Shop_GlKaMesh", 94},
+    {"Ship_Shop_Gorgon", 94}, {"Ship_Shop_Acheron", 94},
+    {"Ship_Shop_AtaunoRheepGrgath", 106},
+    {"Ship_Shop_GrozaHonor", kShopHonorPrice},
+    {"Ship_Shop_BettyII", kShopBettyPrice},
+};
 static int ShopOfferPrice(const ShopOffer& o)
 {
-    if (strcmp(o.name, "Shop_AllGoldenShips") == 0) return kShopGoldenShipsPrice > 0 ? kShopGoldenShipsPrice : 0;
-    if (strcmp(o.name, "Ship_Shop_Dev") == 0) return kShopDevShipsPrice > 0 ? kShopDevShipsPrice : 0;
+    if (strcmp(o.name, "Shop_AllGoldenShips") == 0) return kShopGoldenShipsPrice;
+    if (strcmp(o.name, "Ship_Shop_Dev") == 0) return kShopDevShipsPrice;
+    for (const ShopShipPrice& sp : kShopShipPrices)
+        if (strcmp(o.name, sp.name) == 0) return sp.price;
     if (o.price == 0) return 0;
-    const int price = strstr(o.name, "Ship") ? kShopShipPrice : kShopWeaponPrice;
-    return price > 0 ? price : 0;
+    return kShopWeaponPrice;  // arma/dispositivo avulso 25
 }
 static int ShopListedPrice(const ShopOffer& o)
 {
@@ -263,6 +303,9 @@ static std::string ShopBuildOffers(uintptr_t player, int* count)
     *count = 0;
     for (const ShopOffer& o : kShopOffers) {
         if (player && ShopPlayerHasEvent(player, o.event_id)) continue;
+        /* v38.87: migracao Betty recusada/inconsistente = oferta
+         * escondida ate resolver (fail-closed, plano intacto). */
+        if (strcmp(o.name, "Ship_Shop_BettyII") == 0 && block_b::BettyMigrationBlocked()) continue;
         std::string offer;
         ShopVarint(offer, 7 << 3);
         ShopVarint(offer, static_cast<uint32_t>(ShopListedPrice(o)));
@@ -355,6 +398,8 @@ static uintptr_t ShopPurchaseWithMhaantiq(uintptr_t sret, uintptr_t dm, const st
     if (!offer) error = "unknown offer";
     else if (!player) error = "no player";
     else if (ShopPlayerHasEvent(player, offer->event_id)) error = "already owned";
+    else if (strcmp(offer->name, "Ship_Shop_BettyII") == 0 && block_b::BettyMigrationBlocked())
+        error = "betty migration blocked";
     else if (balance < ShopOfferPrice(*offer)) error = "not enough Mhaan-Tiq";
     if (!error.empty()) {
         // Reported as a finished purchase without any change: a failed result opens the store's error popup.
@@ -543,6 +588,57 @@ static int64_t g_rw_credits = 0;    // credits shown as picked up in the running
 static bool g_rw_budget_logged = false;
 static std::mt19937 g_rw_rng{std::random_device{}()};
 
+/* v38.98 bounty (correcao gerador em block_b + log resumido da
+ * sonda v38.97 mantido, aprovado Joelmir 2026-12-17): o log
+ * setup/drop/finish continua capado para provar no telefone que
+ * bruto/creditado >0 e o teto nao e passado; pagamento/finish
+ * intactos (pago=max(reportado,recolhido)+contrato, uma vez por
+ * finish; duplicado so observado). Reusa os hooks existentes setupKillBounty
+ * (block_b), dropKillBounty e MissionService::finish (aqui); nenhum
+ * hook novo (hooks136). So le campos que o codigo existente ja le na
+ * mesma chamada (gerador ext+0x3c..0x58), nunca dereferencia a
+ * entidade (so regista o valor do ponteiro), logs capados (primeiros
+ * 30 drops, depois 1 em cada 20; trocas de ext ate 10). Causas que
+ * separa: setup inativo/available=0/yscale=0 (gerador rende 0),
+ * drops=0 (abate nao chegou ao drop: gate a montante/wingman),
+ * bruto>0 mas creditado=0 (teto), troca de ext a meio (recolhido
+ * resetado), finish duplicado (so observar, sem idempotencia nova).
+ * Nao ha drop fisico para apanhar neste caminho: dropKillBounty
+ * credita directo ext+0x58/g_rw_credits e posta a mensagem de loot. */
+static int g_bp_setups = 0, g_bp_drops = 0, g_bp_creditados = 0;
+static int g_bp_zero = 0, g_bp_ponte = 0, g_bp_teto = 0;
+static int g_bp_trocas_ext = 0, g_bp_finish_seq = 0;
+static int g_bp_setups_desde_finish = 0;
+static int64_t g_bp_soma_bruto = 0, g_bp_soma_creditado = 0;
+static int64_t g_bp_perdido_troca = 0;
+static uintptr_t g_bp_last_finish_mission = 0;
+static float BpFloat(uint32_t bits)
+{
+    float f;
+    memcpy(&f, &bits, 4);
+    return f;
+}
+extern "C" void p116_bounty_probe_setup(uintptr_t ext, int available, int prog,
+                                        int ativo, int inicial_nativo,
+                                        int teto_nativo, int decremento,
+                                        uint32_t yscale_bits,
+                                        int inicial_final, int teto_final,
+                                        int decremento_final,
+                                        uint32_t yscale_final_bits,
+                                        int total_ext)
+{
+    g_bp_setups++;
+    g_bp_setups_desde_finish++;
+    /* v38.107: bounty detalhado removido (provado v38.98); so finish resume. */
+}
+static void BpTrocaExt(uintptr_t ext)
+{
+    if (ext == g_rw_ext || !g_rw_ext) return;
+    g_bp_trocas_ext++;
+    g_bp_perdido_troca += g_rw_credits;
+}
+static bool BpLogDrop(int n) { return n <= 30 || (n % 20) == 0; }
+
 static void RwPostLootMessage(uintptr_t ext, uint32_t kind, uint32_t amount)
 {
     using MsgCtorFn = void (*)(uintptr_t, uint32_t, uint32_t, uint32_t);
@@ -564,9 +660,57 @@ static void RwPostLootMessage(uintptr_t ext, uint32_t kind, uint32_t amount)
     free((void*)msg);
 }
 
-// void RewardExtension::dropKillBounty(ae::ecs::Entity&)   r0 = this
-static void RwDropKillBounty(uintptr_t ext)
+extern "C" int p116_ct_bounty_active();
+extern "C" void p116_ct_bounty_reset();
+extern "C" int p116_ct_selected_credits(uintptr_t mission);
+extern "C" void p116_power_ctx_clear();
+extern "C" void p116_pain_bonus_clear();  // v38.104
+extern "C" void p116_current_proto_type_clear();  // v38.104
+
+// void RewardExtension::dropKillBounty(ae::ecs::Entity&)   r0 = this,
+// r1 = entidade (v38.98: so o valor, nunca dereferenciada)
+static void RwDropKillBounty(uintptr_t ext, uintptr_t entity)
 {
+    /* v36 contract: native kill bounty generator (initial from orphan
+     * table, decrement/cap native) instead of bridge random drops. */
+    if (p116_ct_bounty_active() && F_rw.next_bounty) {
+        BpTrocaExt(ext);
+        if (ext != g_rw_ext) {
+            g_rw_ext = ext;
+            g_rw_mhaantiq = 0;
+            g_rw_credits = 0;
+            g_rw_budget_logged = false;
+        }
+        const bool bp_ok = ext && !(ext & 3u);
+        const int bp_inicial = bp_ok ? static_cast<int32_t>(*(uint32_t*)(ext + 0x3c)) : -999;
+        const int bp_decremento = bp_ok ? static_cast<int32_t>(*(uint32_t*)(ext + 0x44)) : -999;
+        const uint32_t bp_yscale = bp_ok ? *(uint32_t*)(ext + 0x4c) : 0;
+        const int bp_contador = bp_ok ? static_cast<int32_t>(*(uint32_t*)(ext + 0x50)) : -999;
+        const int bp_acumulado = bp_ok ? static_cast<int32_t>(*(uint32_t*)(ext + 0x54)) : -999;
+        using NextFn = int (*)(uintptr_t);
+        int amount = ((NextFn)F_rw.next_bounty)(ext + 0x3c);
+        const int bp_bruto = amount;
+        const int32_t total = static_cast<int32_t>(*(uint32_t*)(ext + kRwExtBounty));
+        const int32_t cap = static_cast<int32_t>(*(uint32_t*)(ext + 0x40));
+        const bool bp_teto_mordeu = cap > 0 && total + amount > cap;
+        if (cap > 0 && total + amount > cap) amount = cap - total;
+        if (amount >= 1) {
+            *(uint32_t*)(ext + kRwExtBounty) = static_cast<uint32_t>(total + amount);
+            g_rw_credits += amount;
+            RwPostLootMessage(ext, kRwLootCredits, static_cast<uint32_t>(amount));
+        }
+        g_bp_drops++;
+        g_bp_soma_bruto += bp_bruto;
+        if (bp_teto_mordeu) g_bp_teto++;
+        if (amount >= 1) {
+            g_bp_creditados++;
+            g_bp_soma_creditado += amount;
+        } else {
+            g_bp_zero++;
+        }
+        return;
+    }
+    BpTrocaExt(ext);
     if (ext != g_rw_ext) {
         g_rw_ext = ext;
         g_rw_mhaantiq = 0;
@@ -577,10 +721,12 @@ static void RwDropKillBounty(uintptr_t ext)
         g_rw_budget_logged = true;
         glog("rewards: credits drop %d%% per kill, %d-%d", kRwCreditsDropChance, kRwCreditsDropMin, kRwCreditsDropMax);
     }
+    int bp_ponte_creditos = 0, bp_ponte_mt = 0;
     if (std::uniform_int_distribution<int>(0, 99)(g_rw_rng) < kRwCreditsDropChance) {
         const int lo = std::max(1, kRwCreditsDropMin);
         const int hi = std::max(lo, kRwCreditsDropMax);
         const int32_t credits = std::uniform_int_distribution<int>(lo, hi)(g_rw_rng);
+        bp_ponte_creditos = credits;
         const int64_t total = static_cast<int64_t>(static_cast<int32_t>(*(uint32_t*)(ext + kRwExtBounty))) + credits;
         *(uint32_t*)(ext + kRwExtBounty) = static_cast<uint32_t>(total > INT32_MAX ? INT32_MAX : total);
         g_rw_credits += credits;
@@ -588,8 +734,17 @@ static void RwDropKillBounty(uintptr_t ext)
     }
     if (std::uniform_int_distribution<int>(0, 99)(g_rw_rng) < kRwMhaantiqChancePercent) {
         const int n = std::uniform_int_distribution<int>(kRwMhaantiqMin, kRwMhaantiqMax)(g_rw_rng);
+        bp_ponte_mt = n;
         g_rw_mhaantiq += n;
         RwPostLootMessage(ext, kRwLootMhaantiq, static_cast<uint32_t>(n));
+    }
+    g_bp_drops++;
+    g_bp_ponte++;
+    if (bp_ponte_creditos >= 1) {
+        g_bp_creditados++;
+        g_bp_soma_creditado += bp_ponte_creditos;
+    } else {
+        g_bp_zero++;
     }
 }
 
@@ -597,6 +752,111 @@ static void RwAddInt64(uintptr_t player, uintptr_t field, uint32_t hasbit, int64
 {
     *(uint64_t*)(player + field) = *(uint64_t*)(player + field) + static_cast<uint64_t>(v);
     *(uint32_t*)(player + kRwPlayerHasBits) = *(uint32_t*)(player + kRwPlayerHasBits) | hasbit;
+}
+
+
+/* Component XP = mission XP / 4 (v38.1, decisao Joelmir, aproximacao
+ * NAO-original marcada): native finish credits the FULL reward XP to
+ * each of the 4 ship components (780 -> Groza L1 req 220 in 1 contract);
+ * snapshot before the trampoline, rewrite to before + xp/4 after it
+ * (780 -> 195/componente, Groza L1 em 2 contratos). Player XP inteiro,
+ * armas/dispositivo mantem credito nativo inteiro (decisao so
+ * componentes). Ship resolution mirrors native findShip(ships,
+ * *(player+0xf0)) 0x17145ec read-only: embedded ships array, shipId
+ * has-bit, exact GUID string, first match; no lockState check. */
+static constexpr uintptr_t kRwPlayerSelectedShipId = 0xf0;
+static constexpr uintptr_t kRwCollectionEmbedded = 0x10;
+static constexpr uintptr_t kRwEmbeddedShips = 0xb0, kRwEmbeddedShipsCount = 0xb4;
+static constexpr uintptr_t kRwShipHasBits = 0x08, kRwShipId = 0x8c;
+static constexpr uint32_t kRwShipIdHasBit = 0x200000;
+static constexpr uintptr_t kRwComponentXp = 0x34;
+static constexpr uintptr_t kRwComponentOffsets[4] = {0x7c, 0x38, 0x60, 0x90};
+
+static bool RwReadString(uintptr_t s, std::string* out)
+{
+    if (!s) return false;
+    const uint8_t b = *(volatile uint8_t*)s;
+    if (!(b & 1)) {
+        if ((b >> 1) > 11) return false;
+        *out = std::string((const char*)(s + 1), b >> 1);
+        return true;
+    }
+    const uint32_t n = *(const uint32_t*)(s + 4);
+    const char* ptr = *(char* const*)(s + 8);
+    if (!ptr || n > 256) return false;
+    *out = std::string(ptr, n);
+    return true;
+}
+
+struct RwComponentSnapshot {
+    uintptr_t ship = 0;
+    std::string guid;
+    int32_t before[4] = {0, 0, 0, 0};
+};
+
+static RwComponentSnapshot RwSnapshotComponents(uintptr_t player, uintptr_t ships, uintptr_t result)
+{
+    RwComponentSnapshot snap;
+    if (!player || !ships || !result ||
+        *(uint32_t*)(result + kRwResultFinishReason) != 1)
+        return snap;
+    std::string selected;
+    if (!RwReadString(*(uintptr_t*)(player + kRwPlayerSelectedShipId), &selected))
+        return snap;
+    const uintptr_t embedded = *(uintptr_t*)(ships + kRwCollectionEmbedded);
+    if (!embedded) return snap;
+    const uintptr_t array = *(uintptr_t*)(embedded + kRwEmbeddedShips);
+    const int32_t count = *(int32_t*)(embedded + kRwEmbeddedShipsCount);
+    if (count < 0 || count > 4096 || (count > 0 && !array)) return snap;
+    for (int32_t i = 0; i < count; i++) {
+        const uintptr_t ship = *(uintptr_t*)(array + 4 * i);
+        if (!ship) return RwComponentSnapshot();
+        if (!(*(uint32_t*)(ship + kRwShipHasBits) & kRwShipIdHasBit)) continue;
+        std::string guid;
+        if (!RwReadString(*(uintptr_t*)(ship + kRwShipId), &guid))
+            return RwComponentSnapshot();
+        if (guid != selected) continue;
+        snap.ship = ship;
+        snap.guid = guid;
+        for (int c = 0; c < 4; c++) {
+            const uintptr_t comp = *(uintptr_t*)(ship + kRwComponentOffsets[c]);
+            snap.before[c] = comp ? *(int32_t*)(comp + kRwComponentXp) : 0;
+        }
+        return snap;
+    }
+    return snap;
+}
+
+static void RwQuarterComponentXp(const RwComponentSnapshot& snap, int64_t mission_xp, uint32_t reason)
+{
+    if (!snap.ship || mission_xp <= 0) {
+        glog("xp: components skipped reason=%u mission=%lld ship=%s", reason,
+             static_cast<long long>(mission_xp),
+             snap.ship ? snap.guid.c_str() : "not-found");
+        return;
+    }
+    /* v38.137: jogador x5, componentes mantem ritmo atual baixo:
+     * componente = XP original/4 = XP pago x5 /20, nao instantaneo.
+     * Armas/dispositivo sem escritor local XP, intactos. */
+    const int64_t quarter = mission_xp / 20;
+    int32_t native_after[4], final_xp[4];
+    for (int c = 0; c < 4; c++) {
+        const uintptr_t comp = *(uintptr_t*)(snap.ship + kRwComponentOffsets[c]);
+        native_after[c] = comp ? *(int32_t*)(comp + kRwComponentXp) : snap.before[c];
+        const int64_t target = static_cast<int64_t>(snap.before[c]) + quarter;
+        final_xp[c] = static_cast<int32_t>(
+            std::max<int64_t>(INT32_MIN, std::min<int64_t>(INT32_MAX, target)));
+        if (comp) *(int32_t*)(comp + kRwComponentXp) = final_xp[c];
+    }
+    glog("xp: components mission=%lld quarter=%lld ship=%s "
+         "reactor %d/%d/%d generator %d/%d/%d plating %d/%d/%d thrust %d/%d/%d "
+         "(before/native/final, v38.137 componente=XPoriginal/4=pago-x5/20 ritmo atual)",
+         static_cast<long long>(mission_xp), static_cast<long long>(quarter),
+         snap.guid.c_str(),
+         snap.before[0], native_after[0], final_xp[0],
+         snap.before[1], native_after[1], final_xp[1],
+         snap.before[2], native_after[2], final_xp[2],
+         snap.before[3], native_after[3], final_xp[3]);
 }
 
 // void MissionService::finish(Mission&, Player&, Collection& ships, Collection& weapons,
@@ -608,10 +868,27 @@ static void RwMissionFinish(uintptr_t service, uintptr_t mission, uintptr_t play
                             uintptr_t devices, uintptr_t result)
 {
     using FinishFn = void (*)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t);
+    static unsigned finish_crumb_seq = 0;
+    const unsigned fcrumb = __sync_fetch_and_add(&finish_crumb_seq, 1) + 1;
+    glog("finish-crumb v38.115 #%u enter service=%08x mission=%08x result=%08x", fcrumb, (unsigned)service, (unsigned)mission, (unsigned)result);
+    glog("finish-crumb v38.115 #%u antes BossEventsBeforeFinish", fcrumb);
     block_b::BossEventsBeforeFinish(player);
+    glog("finish-crumb v38.115 #%u antes BlueprintDropsBeforeFinish", fcrumb);
     block_b::BlueprintDropsBeforeFinish(mission);
+    const int64_t xp_before = static_cast<int64_t>(*(uint64_t*)(player + 0x110));
+    const RwComponentSnapshot comp_snap = RwSnapshotComponents(player, ships, result);
+    glog("finish-crumb v38.115 #%u antes finish-original", fcrumb);
     ((FinishFn)g_rw_finish_original)(service, mission, player, ships, weapons, devices, result);
+    glog("finish-crumb v38.115 #%u exit finish-original", fcrumb);
+    const int64_t xp_after = static_cast<int64_t>(*(uint64_t*)(player + 0x110));
+    glog("xp: mission finish Player.xp %lld -> %lld (+%lld)",
+         static_cast<long long>(xp_before), static_cast<long long>(xp_after),
+         static_cast<long long>(xp_after - xp_before));
+    RwQuarterComponentXp(comp_snap, xp_after - xp_before,
+                         *(uint32_t*)(result + kRwResultFinishReason));
+    glog("finish-crumb v38.115 #%u antes BlueprintDropsAfterFinish", fcrumb);
     block_b::BlueprintDropsAfterFinish(service, ships, weapons, devices, result);  // won: the mission's blueprint parts
+    glog("finish-crumb v38.115 #%u antes BossEventsAfterFinish", fcrumb);
     block_b::BossEventsAfterFinish(service, player, ships, weapons, devices);      // boss kills raise their events
 
     const int32_t reported = static_cast<int32_t>(*(uint32_t*)(result + kRwResultBountyCredits));
@@ -619,7 +896,15 @@ static void RwMissionFinish(uintptr_t service, uintptr_t mission, uintptr_t play
     // location; the credits the player saw being picked up are counted here as well and the larger
     // amount is paid. An aborted mission (left via the menu) pays nothing, as in the original game.
     const bool aborted = *(uint32_t*)(result + kRwResultFinishReason) == kRwFinishReasonAbort;
-    const int64_t credits = aborted ? 0 : std::max<int64_t>(reported, g_rw_credits);
+    /* v36: native finish pays selected MT/XP, not creditsReward. */
+    const int contract_credits =
+        (!aborted && *(uint32_t*)(result + kRwResultFinishReason) == 1)
+            ? p116_ct_selected_credits(mission) : -1;
+    const int64_t credits = aborted ? 0 : std::max<int64_t>(reported, g_rw_credits) +
+                                              (contract_credits > 0 ? contract_credits : 0);
+    if (contract_credits > 0)
+        glog("rewards: selected reward credits +%d (native finish does not pay creditsReward, wrapper paga uma vez)",
+             contract_credits);
     const int64_t mhaantiq = aborted ? 0 : g_rw_mhaantiq;
     if (credits > 0) RwAddInt64(player, kRwPlayerCredits, kRwCreditsHasBit, credits);
     if (mhaantiq > 0) RwAddInt64(player, kRwPlayerMhaantiqs, kRwMhaantiqsHasBit, mhaantiq);
@@ -627,11 +912,41 @@ static void RwMissionFinish(uintptr_t service, uintptr_t mission, uintptr_t play
          aborted ? "aborted" : "end", static_cast<long long>(credits), static_cast<long long>(g_rw_credits), reported,
          static_cast<long long>(*(uint64_t*)(player + kRwPlayerCredits)), static_cast<long long>(mhaantiq),
          static_cast<long long>(*(uint64_t*)(player + kRwPlayerMhaantiqs)));
+    g_bp_finish_seq++;
+    glog("bounty v38.98 finish #%d missao=0x%08lx razao=%u "
+         "abortada=%d setups=%d drops=%d creditados=%d zero=%d ponte=%d "
+         "teto_mordeu=%d soma_bruto=%lld soma_creditado=%lld "
+         "trocas_ext=%d perdido_troca=%lld recolhido=%lld reportado=%d "
+         "contrato_creditos=%d pago=%lld duplicado_suspeito=%d "
+         "(pagamento intacto, uma vez por finish)",
+         g_bp_finish_seq, (unsigned long)mission,
+         *(uint32_t*)(result + kRwResultFinishReason), aborted ? 1 : 0,
+         g_bp_setups, g_bp_drops, g_bp_creditados, g_bp_zero, g_bp_ponte,
+         g_bp_teto, static_cast<long long>(g_bp_soma_bruto),
+         static_cast<long long>(g_bp_soma_creditado), g_bp_trocas_ext,
+         static_cast<long long>(g_bp_perdido_troca),
+         static_cast<long long>(g_rw_credits), reported, contract_credits,
+         static_cast<long long>(credits),
+         (g_bp_finish_seq > 1 && mission == g_bp_last_finish_mission &&
+          g_bp_setups_desde_finish == 0) ? 1 : 0);
+    g_bp_last_finish_mission = mission;
+    g_bp_setups = g_bp_drops = g_bp_creditados = g_bp_zero = 0;
+    g_bp_ponte = g_bp_teto = g_bp_trocas_ext = 0;
+    g_bp_setups_desde_finish = 0;
+    g_bp_soma_bruto = g_bp_soma_creditado = g_bp_perdido_troca = 0;
     g_rw_mhaantiq = 0;
     g_rw_credits = 0;
     g_rw_budget_logged = false;
     g_rw_ext = 0;
+    p116_ct_bounty_reset();
+    p116_power_ctx_clear();  // v38.4 difficulty power context ends with the mission
+    p116_pain_bonus_clear();  // v38.104 bonus Pain nao vaza p/ proxima missao
+    p116_current_proto_type_clear();  // v38.104 tipo nao vaza
+    wingmen_miss::SetRestritaAtiva(0, "mission finish");  // v38.50 restrita nao vaza p/ proxima missao
+    ia_eq::SetAtiva(0, -1, "mission finish");  // v38.52 IA nao vaza
+    glog("finish-crumb v38.115 #%u antes EventsMissionFinished", fcrumb);
     block_b::EventsMissionFinished(service, mission, player, ships, weapons, devices, result);
+    glog("finish-crumb v38.115 #%u exit", fcrumb);
 }
 
 /* ------------------------------------------------------------------ */
@@ -644,9 +959,10 @@ static constexpr uintptr_t kRwButtonAnim = 0x178, kRwButtonBuy = 0x150, kRwButto
 static constexpr uint32_t kRwCostsCredits = 0;
 
 // Replaces the call UpgradeButton::setQuickFinish(seconds, price, affordable)
-// in WeaponUpgradeView::updateUgrade. Only that call site is redirected
-// (see the header: setQuickFinish has device/ship callers too), so this
-// runs as a hook on the call through the near stub below.
+// in WeaponUpgradeView::updateUgrade and ShipUpgradeView::updateUgrade via
+// BL to the cave stub (0xed2414). Only those call sites are redirected, so
+// the device caller runs the original. Generic: affordable and funds are
+// recomputed in credits.
 static void RwWeaponQuickFinish(uintptr_t button, uint32_t seconds, uint32_t price, uint32_t affordable)
 {
     using QuickFinishFn = void (*)(uintptr_t, uint32_t, uint32_t, uint32_t);
@@ -704,40 +1020,20 @@ static void RwWeaponViewUpdate(uintptr_t view)
     ((SetCostsFn)g_rw_buy_set_costs)(buy, cost, affordable, kRwCostsCredits);
 }
 
-#ifndef MAP_FIXED_NOREPLACE
-#define MAP_FIXED_NOREPLACE 0x100000
-#endif
+static constexpr uintptr_t kRwQuickFinishCave = 0xed2414;
 
-/* Executable memory within Thumb BL range (+/-16 MB) of ref, for the
- * quick-finish call-site redirect. The game's .so occupies the 16 MB
- * above the call site, so only the gap below the library base is tried
- * (MAP_FIXED_NOREPLACE, then a plain hinted mmap, then any mmap that
- * happens to land in range). 0 when none is available. */
-static uintptr_t RwAllocExecNear(uintptr_t ref, size_t size)
+// Cave state: 1 = 12 zero bytes (free), 2 = our stub + zero guard,
+// 0 = anything else (fail closed, never overwrite unknown code).
+static int RwQuickFinishCaveState()
 {
-    const size_t pagesz = (size_t)g_pagesz;
-    size = (size + pagesz - 1) & ~(pagesz - 1);
-    for (uintptr_t off = 0x100000; off <= 0xE00000; off += 0x100000) {
-        const uintptr_t hint = (ref - off) & ~(pagesz - 1);
-        void* p = mmap((void*)hint, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
-        if (p != MAP_FAILED && (uintptr_t)p >= ref - 0xFF0000u && (uintptr_t)p < ref + 0xFF0000u) {
-            mprotect(p, size, PROT_READ | PROT_EXEC);
-            return (uintptr_t)p;
-        }
-        if (p != MAP_FAILED) munmap(p, size);
-        p = mmap((void*)hint, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if (p != MAP_FAILED && (uintptr_t)p >= ref - 0xFF0000u && (uintptr_t)p < ref + 0xFF0000u) {
-            mprotect(p, size, PROT_READ | PROT_EXEC);
-            return (uintptr_t)p;
-        }
-        if (p != MAP_FAILED) munmap(p, size);
-    }
-    void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (p != MAP_FAILED && (uintptr_t)p >= ref - 0xFF0000u && (uintptr_t)p < ref + 0xFF0000u) {
-        mprotect(p, size, PROT_READ | PROT_EXEC);
-        return (uintptr_t)p;
-    }
-    if (p != MAP_FAILED) munmap(p, size);
+    const uintptr_t cave = gofm(kRwQuickFinishCave);
+    static const uint16_t kJump[] = {0xf8df, 0xf000};  // ldr.w pc, [pc, #0]
+    const bool guard = *(volatile uint32_t*)(cave + 8) == 0;
+    if (!guard) return 0;
+    if (*(volatile uint32_t*)cave == 0 && *(volatile uint32_t*)(cave + 4) == 0) return 1;
+    if (Expect16(cave, kJump, 2) &&
+        *(volatile uint32_t*)(cave + 4) == (uint32_t)((uintptr_t)&RwWeaponQuickFinish | 1u))
+        return 2;
     return 0;
 }
 
@@ -745,19 +1041,16 @@ static void RwInstallWeaponUpgradeCredits()
 {
     g_rw_quick_finish = resolve_sym2("_ZN3GUI13UpgradeButton14setQuickFinishEijb");
     g_rw_buy_set_costs = resolve_sym2("_ZN3GUI12BuyButtonNew8setCostsEjbNS_9CostsType4EnumE");
-    // WeaponUpgradeView::updateUgrade: blx UpgradeButton::setQuickFinish (via PLT) -> bl to a
-    // stub that jumps to the host handler. The bridge used a dead function (see the header:
-    // not dead in the 116 .so), so the stub is allocated near the game library instead.
+    // WeaponUpgradeView::updateUgrade: blx setQuickFinish -> bl to the
+    // cave stub -> RwWeaponQuickFinish (v38.1; near mmap cannot land
+    // in BL range, the window is inside the game RX LOAD).
     static const uint16_t kCallFrom[] = {0xf6bb, 0xe150};
     const uintptr_t call_site = gofm(0x135dfe2);
-    if (g_rw_quick_finish && g_rw_buy_set_costs && Expect16(call_site, kCallFrom, 2)) {
-        const uintptr_t stub = RwAllocExecNear(call_site, 16);
-        if (stub) {
-            JumpTo(stub, (uintptr_t)&RwWeaponQuickFinish);
-            WriteBl(call_site, stub | 1);
-        } else {
-            glog("rewards: weapon quick-finish price not redrawn (no executable memory in BL range)");
-        }
+    const int cave_state = RwQuickFinishCaveState();
+    if (g_rw_quick_finish && g_rw_buy_set_costs && cave_state &&
+        Expect16(call_site, kCallFrom, 2)) {
+        if (cave_state == 1) JumpTo(gofm(kRwQuickFinishCave), (uintptr_t)&RwWeaponQuickFinish);
+        WriteBl(call_site, gofm(kRwQuickFinishCave) | 1);
     } else {
         glog("rewards: weapon quick-finish price not redrawn (unexpected code)");
     }
@@ -805,6 +1098,118 @@ static void RwInstallWeaponUpgradeCredits()
         // and its has-bit: orr r6, r6, #0x100000 -> #0x200
         Patch16(gofm(0x13b1e18), kBitFrom, kBitTo, 2);
     glog("rewards: weapon upgrades %s", ok ? "cost credits" : "NOT patched (unexpected code)");
+}
+
+/* ------------------------------------------------------------------ */
+/* Ship component upgrades in credits (v38)                            */
+/* ------------------------------------------------------------------ */
+
+// Ship component instant upgrade: Mhaan-Tiq -> credits (CreditCosts),
+// the weapon conversion's analogue (work/v38-ship-credits.md). The
+// native credits state is NOT used: its price (upgradeCompletionPrice)
+// has no local writer and would read 0/stale, so the premium "MT" state
+// is kept and only its currency/affordable/type are switched, after the
+// cache price becomes CreditCosts — display and debit then read the
+// same number. No view redraw hook (onCreditsChanged refreshes the
+// button natively once the type is CREDITS).
+//
+// FAIL-CLOSED, all-or-nothing (stricter than the weapon, which installs
+// in pieces): every site, both symbols and the cave stub are
+// checked BEFORE any game byte is written — a partial conversion
+// (credits display / Mhaan-Tiq debit or vice versa) must never happen.
+// Each site may hold the original or the already-patched bytes
+// (idempotent). Failure is registered in the hooks accounting, not
+// only in this log line.
+static void RwInstallShipUpgradeCredits()
+{
+    g_hooks_expected++;
+    auto fail = [](const char* site) {
+        glog("rewards: ship upgrades NOT patched (%s)", site);
+        hook_failed("rewards::shipUpgradeCredits");
+    };
+    if (!g_rw_quick_finish) g_rw_quick_finish = resolve_sym2("_ZN3GUI13UpgradeButton14setQuickFinishEijb");
+    if (!g_rw_buy_set_costs)
+        g_rw_buy_set_costs = resolve_sym2("_ZN3GUI12BuyButtonNew8setCostsEjbNS_9CostsType4EnumE");
+    if (!g_rw_quick_finish || !g_rw_buy_set_costs) {
+        fail("setQuickFinish/setCosts symbol not found");
+        return;
+    }
+    // 1: ship cache price helper: ldr r2, [r4, #0x5c] (instantCompletionPrice)
+    //    -> ldr r2, [r4, #0x44] (CreditCosts); feeds display and debit alike.
+    static const uint16_t kCacheFrom[] = {0x6de2}, kCacheTo[] = {0x6c62};
+    // 2: showMhaantiqUpgradeState: blx HangarChildMediator::getMhaanTiq
+    //    (PLT 0xe12d38) -> blx getCredits (PLT 0xe18c3c, as the weapon).
+    static const uint16_t kGetMhFrom[] = {0xf6c8, 0xe3b8}, kGetCrTo[] = {0xf6ce, 0xe33a};
+    // 3: showMhaantiqUpgradeState: movs r3, #1 (CostsType MHAANTIQ) -> #0 (CREDITS).
+    static const uint16_t kCostsFrom[] = {0x2301}, kCostsTo[] = {0x2300};
+    // 4: UpgradeService::instantUpgrade(Ship&, Player&, ShipComponentType):
+    //    ldr lr, [r2, #0x98]! (mhaantiqs) -> #0x50 (credits).
+    static const uint16_t kInstFrom[] = {0xf852, 0xef98}, kInstTo[] = {0xf852, 0xef50};
+    // 5: and its has-bit: orr r6, r6, #0x100000 -> #0x200.
+    static const uint16_t kBitFrom[] = {0xf446, 0x1680}, kBitTo[] = {0xf446, 0x7600};
+    // 6: ShipUpgradeView::updateUgrade: blx setQuickFinish -> bl to
+    //    the cave stub (shared with weapon, installed by either).
+    static const uint16_t kCallFrom[] = {0xf6cf, 0xe090};
+    struct Site {
+        uintptr_t addr;
+        const uint16_t* from;
+        const uint16_t* to;
+        int n;
+        const char* what;
+    };
+    const Site sites[] = {
+        {gofm(0x13ae122), kCacheFrom, kCacheTo, 1, "unexpected code at 0x13ae122 (ship cache price)"},
+        {gofm(0x134a5c6), kGetMhFrom, kGetCrTo, 2, "unexpected code at 0x134a5c6 (showMhaantiqUpgradeState getMhaanTiq)"},
+        {gofm(0x134a5d6), kCostsFrom, kCostsTo, 1, "unexpected code at 0x134a5d6 (showMhaantiqUpgradeState CostsType)"},
+        {gofm(0x13b1d48), kInstFrom, kInstTo, 2, "unexpected code at 0x13b1d48 (instantUpgrade(Ship) balance)"},
+        {gofm(0x13b1d66), kBitFrom, kBitTo, 2, "unexpected code at 0x13b1d66 (instantUpgrade(Ship) has-bit)"},
+    };
+    // Preflight: 1 = original, 2 = already patched, 0 = neither.
+    int state[5];
+    for (int i = 0; i < 5; i++) {
+        state[i] = Expect16(sites[i].addr, sites[i].from, sites[i].n)
+                       ? 1
+                       : (Expect16(sites[i].addr, sites[i].to, sites[i].n) ? 2 : 0);
+        if (!state[i]) {
+            fail(sites[i].what);
+            return;
+        }
+    }
+    const uintptr_t call_site = gofm(0x134a160);
+    const bool call_orig = Expect16(call_site, kCallFrom, 2);
+    const int cave_state = RwQuickFinishCaveState();
+    if (!call_orig && cave_state != 2) {
+        fail("unexpected code at 0x134a160 (ShipUpgradeView::updateUgrade setQuickFinish call)");
+        return;
+    }
+    if (!cave_state) {
+        fail("quick-finish cave 0xed2414 not zero/stub (unexpected binary)");
+        return;
+    }
+    // Apply (Patch16/WriteBlx/WriteBl only where the original bytes are).
+    if (cave_state == 1) JumpTo(gofm(kRwQuickFinishCave), (uintptr_t)&RwWeaponQuickFinish);
+    for (int i = 0; i < 5; i++)
+        if (state[i] == 1) {
+            if (i == 1)
+                WriteBlx(sites[i].addr, gofm(0xe18c3c));  // PLT of HangarChildMediator::getCredits
+            else
+                Patch16(sites[i].addr, sites[i].from, sites[i].to, sites[i].n);
+        }
+    if (call_orig) WriteBl(call_site, gofm(kRwQuickFinishCave) | 1);
+    // Re-verify the final bytes of all six sites + cave stub/guard.
+    for (int i = 0; i < 5; i++)
+        if (!Expect16(sites[i].addr, sites[i].to, sites[i].n)) {
+            glog("rewards: ship upgrades patch FAILED verification (%s)", sites[i].what);
+            hook_failed("rewards::shipUpgradeCredits");
+            return;
+        }
+    if (RwQuickFinishCaveState() != 2) {
+        glog("rewards: ship upgrades patch FAILED verification (cave stub)");
+        hook_failed("rewards::shipUpgradeCredits");
+        return;
+    }
+    g_hooks_installed++;
+    glog("rewards: ship upgrades cost credits (quick-finish cave stub 0xed2414)");
 }
 
 // LocalDataManager::setPlayer(const Player&) rewritten as new Thumb code (same as the original plus a
@@ -901,6 +1306,7 @@ void InstallRewards()
     }
 
     RwInstallWeaponUpgradeCredits();
+    RwInstallShipUpgradeCredits();  // same phase, before any ship cache is created
     RwInstallCreditsDisplay();
     install_hook_stub(drop, (uintptr_t)&RwDropKillBounty, "rewards::dropKillBounty");
     install_hook_stub(finish, (uintptr_t)&RwMissionFinish, "rewards::missionFinish");

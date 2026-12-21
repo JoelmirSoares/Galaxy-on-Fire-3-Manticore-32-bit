@@ -32,4 +32,8 @@ static const ShopOffer kShopOffers[] = {
     {"android-fixups25-Acheron-offer", "android-fixups25-Acheron-item", 100, "shop-Ship_Shop_Acheron", "Ship_Shop_Acheron"},
     {"android-fixups25-AtaunoRheepGrgath-offer", "android-fixups25-AtaunoRheepGrgath-item", 100, "shop-Ship_Shop_AtaunoRheepGrgath", "Ship_Shop_AtaunoRheepGrgath"},
     {"android-fixups25-Dev-offer", "android-fixups25-Dev-item", 100, "shop-Ship_Shop_Dev", "Ship_Shop_Dev"},
+    // v38.81: Groza HONOR nave separada, avulsa padrao Shoter Paah; "Ship" no nome = 50 MT
+    {"projeto116-v38.81-GrozaHonor-offer", "projeto116-v38.81-GrozaHonor-item", 100, "shop-Ship_Shop_GrozaHonor", "Ship_Shop_GrozaHonor"},
+    // v38.87: Betty II pronta avulsa 150 MT (decisao Joelmir, excecao ao preco nave 50 em block_a2)
+    {"projeto116-v38.87-BettyII-offer", "projeto116-v38.87-BettyII-item", 100, "shop-Ship_Shop_BettyII", "Ship_Shop_BettyII"},
 };
