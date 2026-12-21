@@ -43,9 +43,16 @@ Pilot legendary fighters, hunt bosses across the Neox Sector, complete contracts
 - The controller also navigates the start menu. In-game menus remain touch-based.
 - Primary weapon, secondary weapon, devices, weapon switch and camera can be remapped in the start menu. Invert Y, sensitivity and movement mode are saved until you change them again.
 
+## Install
+
+1. Download the latest APK from the [v38.160 release](https://github.com/JoelmirSoares/Galaxy-on-Fire-3-Manticore-32-bit/releases/tag/v38.160).
+2. For a first install, also download the OBB files: [com.dsfishlabs.gofmanticore.zip](https://github.com/JoelmirSoares/Galaxy-on-Fire-3-Manticore-32-bit/releases/download/v12/com.dsfishlabs.gofmanticore.zip) (1.8 GB). The OBB files are the same for this APK version.
+3. Extract the ZIP so the `com.dsfishlabs.gofmanticore` folder ends up in `Android/obb/` on your device.
+4. Install the APK and play. Back up your save before updating.
+
 ## About this repository
 
-This repository contains the project's own 32-bit loader source code (`src/`) and start-menu source code (`menu-src/`). It does not contain the game APK, OBB files, original game assets or signing keys.
+This repository contains the project's own 32-bit loader source code (`src/`) and start-menu source code (`menu-src/`). The APK and OBB ZIP are provided as release downloads above. No signing keys are included.
 
 See [changelog-v38.160.md](changelog-v38.160.md) for the highlights since v12.
 
